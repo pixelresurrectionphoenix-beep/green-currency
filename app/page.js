@@ -1,65 +1,204 @@
-import Image from "next/image";
+"use client";
+import { useState, useEffect, useRef } from "react";
 
 export default function Home() {
+
+  const [coins, setCoins] = useState(0);
+  const [tasks, setTasks] = useState([]);
+  const [screen, setScreen] = useState("dashboard");
+  const [taskName, setTaskName] = useState("");
+  const [reward, setReward] = useState("");
+
+  // ✅ GPS STATES
+  const [tracking, setTracking] = useState(false);
+  const [distance, setDistance] = useState(0); // meters
+  const watchId = useRef(null);
+  const lastPosition = useRef(null);
+
+  // LOAD STORAGE
+  useEffect(() => {
+    const c = localStorage.getItem("coins");
+    const t = localStorage.getItem("tasks");
+    if (c) setCoins(JSON.parse(c));
+    if (t) setTasks(JSON.parse(t));
+  }, []);
+
+  const save = (c, t) => {
+    localStorage.setItem("coins", JSON.stringify(c));
+    localStorage.setItem("tasks", JSON.stringify(t));
+  };
+
+  const completeTask = (name, value) => {
+    const newCoins = coins + value;
+    const newTasks = [...tasks, { name, value }];
+    setCoins(newCoins);
+    setTasks(newTasks);
+    save(newCoins, newTasks);
+    alert("🎉 Task Completed!");
+  };
+
+  // ✅ DISTANCE CALCULATION (meters)
+  const getDistance = (lat1, lon1, lat2, lon2) => {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI/180;
+    const dLon = (lon2 - lon1) * Math.PI/180;
+
+    const a =
+      Math.sin(dLat/2)**2 +
+      Math.cos(lat1*Math.PI/180) *
+      Math.cos(lat2*Math.PI/180) *
+      Math.sin(dLon/2)**2;
+
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    return R * c;
+  };
+
+  // ✅ START WALK
+  const startTracking = () => {
+    if (!navigator.geolocation) {
+      alert("GPS not supported");
+      return;
+    }
+
+    setDistance(0);
+    setTracking(true);
+
+    watchId.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+
+        if (lastPosition.current) {
+          const d = getDistance(
+            lastPosition.current.lat,
+            lastPosition.current.lng,
+            latitude,
+            longitude
+          );
+
+          setDistance(prev => {
+            const newDist = prev + d;
+
+            // 1 coin per 100 meters
+            const earned = Math.floor(newDist / 100) - Math.floor(prev / 100);
+            if (earned > 0) {
+              setCoins(c => c + earned);
+            }
+
+            return newDist;
+          });
+        }
+
+        lastPosition.current = { lat: latitude, lng: longitude };
+      },
+      (err) => console.log(err),
+      { enableHighAccuracy: true }
+    );
+  };
+
+  // ✅ STOP WALK
+  const stopTracking = () => {
+    navigator.geolocation.clearWatch(watchId.current);
+    setTracking(false);
+
+    alert(`You walked ${(distance/1000).toFixed(2)} km`);
+  };
+
+  // 🎨 STYLES
+  const card = {
+    background: "white",
+    padding: "15px",
+    borderRadius: "16px",
+    margin: "10px 0",
+    boxShadow: "0 6px 15px rgba(0,0,0,0.1)",
+    color: "#1B5E20"
+  };
+
+  const btn = {
+    background: "#2E7D32",
+    color: "white",
+    padding: "10px 15px",
+    border: "none",
+    borderRadius: "10px",
+    margin: "5px",
+    cursor: "pointer"
+  };
+
+  // DASHBOARD
+  const Dashboard = () => (
+    <div>
+      <h2>🌱 Dashboard</h2>
+
+      <div style={card}>
+        <h3>💰 Wallet</h3>
+        <p>{coins} Green Coins</p>
+      </div>
+
+      <div style={card}>
+        <button style={btn} onClick={()=>setScreen("tasks")}>Tasks</button>
+        <button style={btn} onClick={()=>setScreen("market")}>Marketplace</button>
+        <button style={btn} onClick={()=>setScreen("profile")}>Profile</button>
+      </div>
+    </div>
+  );
+
+  // TASKS
+  const Tasks = () => (
+    <div>
+      <h2>🌱 Activities</h2>
+
+      <div style={card}>
+        <h3>🚶 Walking Tracker</h3>
+
+        <p>Distance: {(distance/1000).toFixed(2)} km</p>
+
+        {!tracking ? (
+          <button style={btn} onClick={startTracking}>
+            Start Walk
+          </button>
+        ) : (
+          <button style={btn} onClick={stopTracking}>
+            Stop Walk
+          </button>
+        )}
+      </div>
+
+      <button style={btn} onClick={()=>completeTask("Cycling",3)}>🚴 Cycling</button>
+      <button style={btn} onClick={()=>completeTask("Recycling",5)}>♻️ Recycling</button>
+      <button style={btn} onClick={()=>completeTask("Tree Plantation",8)}>🌳 Tree</button>
+
+      <br/>
+      <button style={btn} onClick={()=>setScreen("dashboard")}>⬅ Back</button>
+    </div>
+  );
+
+  const Marketplace = () => (
+    <div>
+      <h2>🛒 Marketplace</h2>
+      <button style={btn} onClick={()=>setScreen("dashboard")}>⬅ Back</button>
+    </div>
+  );
+
+  const Profile = () => (
+    <div>
+      <h2>👤 Profile</h2>
+      <p>Total Coins: {coins}</p>
+      <button style={btn} onClick={()=>setScreen("dashboard")}>⬅ Back</button>
+    </div>
+  );
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.js file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div style={{
+      background:"#F1F8E9",
+      minHeight:"100vh",
+      padding:"20px",
+      fontFamily:"Arial"
+    }}>
+      <h1>🌱 Green Currency</h1>
+
+      {screen==="dashboard" && <Dashboard/>}
+      {screen==="tasks" && <Tasks/>}
+      {screen==="market" && <Marketplace/>}
+      {screen==="profile" && <Profile/>}
     </div>
   );
 }
